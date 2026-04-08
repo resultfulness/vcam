@@ -1,60 +1,25 @@
+use std::env;
 use std::time::{Duration, Instant};
 
 use nalgebra::Matrix2x3;
-use nalgebra::Matrix3;
-use nalgebra::Vector2;
-use nalgebra::Vector3;
+use sdl2::EventPump;
 use sdl2::event::Event;
 use sdl2::keyboard::Keycode;
 use sdl2::pixels::Color;
 use sdl2::rect::FPoint;
+use sdl2::render::Canvas;
+use sdl2::video::Window;
 
-const WINDOW_W: u32 = 800;
-const WINDOW_H: u32 = 600;
+mod algebra;
+mod constants;
+mod parser;
+mod state;
 
-fn rotation_z(angle: f32) -> Matrix3<f32> {
-    Matrix3::new(
-        angle.cos(),
-        -angle.sin(),
-        0.,
-        angle.sin(),
-        angle.cos(),
-        0.,
-        0.,
-        0.,
-        1.,
-    )
-}
+use crate::algebra::{rotation_x, rotation_y, rotation_z};
+use crate::constants::{WINDOW_H, WINDOW_W};
+use crate::state::State;
 
-fn rotation_x(angle: f32) -> Matrix3<f32> {
-    Matrix3::new(
-        1.,
-        0.,
-        0.,
-        0.,
-        angle.cos(),
-        -angle.sin(),
-        0.,
-        angle.sin(),
-        angle.cos(),
-    )
-}
-
-fn rotation_y(angle: f32) -> Matrix3<f32> {
-    Matrix3::new(
-        angle.cos(),
-        0.,
-        angle.sin(),
-        0.,
-        1.,
-        0.,
-        -angle.sin(),
-        0.,
-        angle.cos(),
-    )
-}
-
-pub fn main() -> Result<(), String> {
+fn init_window() -> Result<(Canvas<Window>, EventPump), String> {
     let sdl_context = sdl2::init()?;
     let video_subsystem = sdl_context.video()?;
 
@@ -68,37 +33,20 @@ pub fn main() -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
 
-    let mut canvas = window.into_canvas().build().map_err(|e| e.to_string())?;
-    let mut event_pump = sdl_context.event_pump()?;
+    let canvas = window.into_canvas().build().map_err(|e| e.to_string())?;
+    let event_pump = sdl_context.event_pump()?;
 
-    let vertices: Vec<Vector3<f32>> = vec![
-        Vector3::new(-0.5, -0.5, -0.5),
-        Vector3::new(0.5, -0.5, -0.5),
-        Vector3::new(0.5, 0.5, -0.5),
-        Vector3::new(-0.5, 0.5, -0.5),
-        Vector3::new(-0.5, -0.5, 0.5),
-        Vector3::new(0.5, -0.5, 0.5),
-        Vector3::new(0.5, 0.5, 0.5),
-        Vector3::new(-0.5, 0.5, 0.5),
-    ];
+    return Ok((canvas, event_pump));
+}
 
-    let edges: Vec<(usize, usize)> = vec![
-        (0, 1),
-        (4, 5),
-        (0, 4),
-        (1, 2),
-        (5, 6),
-        (1, 5),
-        (2, 3),
-        (6, 7),
-        (2, 6),
-        (3, 0),
-        (7, 4),
-        (3, 7),
-    ];
+pub fn main() -> Result<(), String> {
+    let filename = env::args()
+        .skip(1)
+        .next()
+        .ok_or("provide solid definitions file")?;
+    let mut state = State::from_file(&filename)?;
 
-    let mut projected_vertices: Vec<Vector2<f32>> =
-        vec![Vector2::zeros(); vertices.len()];
+    let (mut canvas, mut event_pump) = init_window()?;
 
     let mut angle: f32 = 0.;
     let mut delta_time = Duration::default();
@@ -117,44 +65,45 @@ pub fn main() -> Result<(), String> {
             }
         }
 
+        angle += 0.5 * delta_time.as_secs_f32();
+
+        for (i, v) in state.vertices.iter().enumerate() {
+            let rot = rotation_y(angle) * v;
+            let rot = rotation_x(angle) * rot;
+            let rot = rotation_z(angle) * rot;
+            let d = 5.;
+            let z = 1. / (d - rot.z);
+            let project = Matrix2x3::new(z, 0., 0., 0., z, 0.);
+            let project2d = project * rot;
+            let project2d = project2d * 200.;
+            state.projected_vertices[i] = project2d;
+        }
+
+        state.translate();
+
         canvas.set_draw_color(Color::WHITE);
         canvas.clear();
 
-        projected_vertices = projected_vertices
-            .iter()
-            .map(|p| {
-                *p + Vector2::new(WINDOW_W as f32 / 2., WINDOW_H as f32 / 2.)
-            })
-            .collect();
-
         canvas.set_draw_color(Color::BLACK);
-        for p in &projected_vertices {
+        for p in &state.projected_vertices {
             canvas.draw_fpoint(FPoint::new(p.x, p.y))?;
         }
 
         canvas.set_draw_color(Color::BLACK);
-        for (f, t) in &edges {
+        for (f, t) in &state.edges {
             canvas.draw_fline(
-                FPoint::new(projected_vertices[*f].x, projected_vertices[*f].y),
-                FPoint::new(projected_vertices[*t].x, projected_vertices[*t].y),
+                FPoint::new(
+                    state.projected_vertices[*f].x,
+                    state.projected_vertices[*f].y,
+                ),
+                FPoint::new(
+                    state.projected_vertices[*t].x,
+                    state.projected_vertices[*t].y,
+                ),
             )?;
         }
 
         canvas.present();
-
-        for (i, v) in vertices.iter().enumerate() {
-            let rot = rotation_y(angle) * v;
-            let rot = rotation_x(angle) * rot;
-            let rot = rotation_z(angle) * rot;
-            let d = 2.;
-            let z = 1. / (d - rot.z);
-            let project = Matrix2x3::new(z, 0., 0., 0., z, 0.);
-            let project2d = project * rot;
-            let project2d = project2d * 300.;
-            projected_vertices[i] = project2d;
-        }
-
-        angle += 0.5 * delta_time.as_secs_f32();
 
         delta_time = now.elapsed();
     }
