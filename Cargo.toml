@@ -1,0 +1,8 @@
+[package]
+name = "vcam"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sdl2 = "0.38.0"
+nalgebra = "0.34.2"
