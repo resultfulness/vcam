@@ -17,14 +17,4 @@ impl State {
             edges,
         }
     }
-
-    pub fn translate(&mut self) {
-        self.projected_vertices = self
-            .projected_vertices
-            .iter()
-            .map(|p| {
-                *p + Vector2::new(WINDOW_W as f32 / 2., WINDOW_H as f32 / 2.)
-            })
-            .collect();
-    }
 }

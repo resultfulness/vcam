@@ -1,7 +1,9 @@
+use std::collections::HashSet;
 use std::env;
+use std::f32::consts::PI;
 use std::time::{Duration, Instant};
 
-use nalgebra::Matrix2x3;
+use nalgebra::{Vector2, Vector3};
 use sdl2::EventPump;
 use sdl2::event::Event;
 use sdl2::keyboard::Keycode;
@@ -11,12 +13,13 @@ use sdl2::render::Canvas;
 use sdl2::video::Window;
 
 mod algebra;
+mod camera;
 mod constants;
 mod parser;
 mod state;
 
-use crate::algebra::{rotation_x, rotation_y, rotation_z};
-use crate::constants::{WINDOW_H, WINDOW_W};
+use crate::camera::Camera;
+use crate::constants::{CAM_ROT_SPEED, CAM_SPEED, WINDOW_H, WINDOW_W};
 use crate::state::State;
 
 fn init_window() -> Result<(Canvas<Window>, EventPump), String> {
@@ -46,40 +49,65 @@ pub fn main() -> Result<(), String> {
         .ok_or("provide solid definitions file")?;
     let mut state = State::from_file(&filename)?;
 
+    let mut camera = Camera::new(
+        PI / 2.,
+        Vector2::new(WINDOW_W as f32 / 2., WINDOW_H as f32 / 2.),
+        Vector3::new(0., 0., 0.),
+        Vector3::new(0., 0., -2.),
+    );
+
     let (mut canvas, mut event_pump) = init_window()?;
 
-    let mut angle: f32 = 0.;
-    let mut delta_time = Duration::default();
+    let fps = 60;
+
+    let mut keys = HashSet::new();
 
     'running: loop {
-        let now = Instant::now();
-
         for event in event_pump.poll_iter() {
             match event {
-                Event::Quit { .. }
-                | Event::KeyDown {
-                    keycode: Some(Keycode::Escape),
+                Event::Quit { .. } => break 'running,
+                Event::KeyDown {
+                    keycode: Some(keycode),
                     ..
-                } => break 'running,
+                } => {
+                    keys.insert(keycode);
+                }
+                Event::KeyUp {
+                    keycode: Some(keycode),
+                    ..
+                } => {
+                    keys.remove(&keycode);
+                }
                 _ => {}
             }
         }
 
-        angle += 0.5 * delta_time.as_secs_f32();
+        let s = CAM_SPEED / fps as f32;
+        let rs = CAM_ROT_SPEED / fps as f32;
 
-        for (i, v) in state.vertices.iter().enumerate() {
-            let rot = rotation_y(angle) * v;
-            let rot = rotation_x(angle) * rot;
-            let rot = rotation_z(angle) * rot;
-            let d = 5.;
-            let z = 1. / (d - rot.z);
-            let project = Matrix2x3::new(z, 0., 0., 0., z, 0.);
-            let project2d = project * rot;
-            let project2d = project2d * 200.;
-            state.projected_vertices[i] = project2d;
+        for key in &keys {
+            match *key {
+                Keycode::W => camera.translation.z += s,
+                Keycode::S => camera.translation.z -= s,
+                Keycode::A => camera.translation.x -= s,
+                Keycode::D => camera.translation.x += s,
+                Keycode::PAGEDOWN => camera.translation.y += s,
+                Keycode::PAGEUP => camera.translation.y -= s,
+                Keycode::UP => camera.angles.x -= rs,
+                Keycode::DOWN => camera.angles.x += rs,
+                Keycode::LEFT => camera.angles.y += rs,
+                Keycode::RIGHT => camera.angles.y -= rs,
+                Keycode::Q => camera.angles.z += rs,
+                Keycode::E => camera.angles.z -= rs,
+                _ => {}
+            }
         }
 
-        state.translate();
+        for (i, v) in state.vertices.iter().enumerate() {
+            let xyw: Vector3<f32> = camera.transform_matrix() * v.push(1.);
+            let (x, y, w) = (xyw.x, xyw.y, xyw.z);
+            state.projected_vertices[i] = Vector2::new(x / w, y / w);
+        }
 
         canvas.set_draw_color(Color::WHITE);
         canvas.clear();
@@ -105,7 +133,7 @@ pub fn main() -> Result<(), String> {
 
         canvas.present();
 
-        delta_time = now.elapsed();
+        std::thread::sleep(Duration::new(0, 1_000_000_000u32 / fps));
     }
 
     Ok(())
