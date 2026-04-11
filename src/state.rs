@@ -1,8 +1,6 @@
 use nalgebra::Vector2;
 use nalgebra::Vector3;
 
-use crate::constants::{WINDOW_H, WINDOW_W};
-
 pub struct State {
     pub vertices: Vec<Vector3<f32>>,
     pub edges: Vec<(usize, usize)>,

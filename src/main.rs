@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::env;
 use std::f32::consts::PI;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use nalgebra::{Vector2, Vector3};
 use sdl2::EventPump;
@@ -19,7 +19,7 @@ mod parser;
 mod state;
 
 use crate::camera::Camera;
-use crate::constants::{CAM_ROT_SPEED, CAM_SPEED, WINDOW_H, WINDOW_W};
+use crate::constants::{FPS, WINDOW_H, WINDOW_W};
 use crate::state::State;
 
 fn init_window() -> Result<(Canvas<Window>, EventPump), String> {
@@ -51,14 +51,13 @@ pub fn main() -> Result<(), String> {
 
     let mut camera = Camera::new(
         PI / 2.,
+        1.,
         Vector2::new(WINDOW_W as f32 / 2., WINDOW_H as f32 / 2.),
         Vector3::new(0., 0., 0.),
         Vector3::new(0., 0., -2.),
     );
 
     let (mut canvas, mut event_pump) = init_window()?;
-
-    let fps = 60;
 
     let mut keys = HashSet::new();
 
@@ -82,31 +81,28 @@ pub fn main() -> Result<(), String> {
             }
         }
 
-        let s = CAM_SPEED / fps as f32;
-        let rs = CAM_ROT_SPEED / fps as f32;
-
         for key in &keys {
             match *key {
-                Keycode::W => camera.translation.z += s,
-                Keycode::S => camera.translation.z -= s,
-                Keycode::A => camera.translation.x -= s,
-                Keycode::D => camera.translation.x += s,
-                Keycode::PAGEDOWN => camera.translation.y += s,
-                Keycode::PAGEUP => camera.translation.y -= s,
-                Keycode::UP => camera.angles.x -= rs,
-                Keycode::DOWN => camera.angles.x += rs,
-                Keycode::LEFT => camera.angles.y += rs,
-                Keycode::RIGHT => camera.angles.y -= rs,
-                Keycode::Q => camera.angles.z += rs,
-                Keycode::E => camera.angles.z -= rs,
-                _ => {}
-            }
+                Keycode::W => camera.move_forward(),
+                Keycode::S => camera.move_backward(),
+                Keycode::A => camera.move_left(),
+                Keycode::D => camera.move_right(),
+                Keycode::PAGEUP => camera.move_up(),
+                Keycode::PAGEDOWN => camera.move_down(),
+                Keycode::UP => camera.look_up(),
+                Keycode::DOWN => camera.look_down(),
+                Keycode::LEFT => camera.look_left(),
+                Keycode::RIGHT => camera.look_right(),
+                Keycode::Q => camera.lean_left(),
+                Keycode::E => camera.lean_right(),
+                Keycode::EQUALS => camera.zoom_in(),
+                Keycode::MINUS => camera.zoom_out(),
+                _ => {},
+            };
         }
 
         for (i, v) in state.vertices.iter().enumerate() {
-            let xyw: Vector3<f32> = camera.transform_matrix() * v.push(1.);
-            let (x, y, w) = (xyw.x, xyw.y, xyw.z);
-            state.projected_vertices[i] = Vector2::new(x / w, y / w);
+            state.projected_vertices[i] = camera.project_3d_point(v);
         }
 
         canvas.set_draw_color(Color::WHITE);
@@ -133,7 +129,7 @@ pub fn main() -> Result<(), String> {
 
         canvas.present();
 
-        std::thread::sleep(Duration::new(0, 1_000_000_000u32 / fps));
+        std::thread::sleep(Duration::new(0, 1_000_000_000u32 / FPS));
     }
 
     Ok(())
