@@ -39,6 +39,9 @@ impl State {
         let mut parse_state = ParseState::Vertices;
 
         for (i, line) in lines.enumerate() {
+            if line.starts_with("#") {
+                continue;
+            }
             if line.is_empty() {
                 parse_state = ParseState::Edges;
                 continue;

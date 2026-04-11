@@ -4,7 +4,7 @@ use nalgebra::{Matrix3x4, Matrix4, RowVector4, Vector2, Vector3};
 
 use crate::{
     algebra::*,
-    constants::{FPS, WINDOW_W},
+    constants::{FPS, WINDOW_H, WINDOW_W},
 };
 
 pub const CAM_SPEED: f32 = 5. / FPS as f32;
@@ -51,7 +51,7 @@ impl Camera {
         let xyw: Vector3<f32> =
             self.camera_matrix() * self.transform_matrix * point.push(1.);
         let (x, y, w) = (xyw.x, xyw.y, xyw.z);
-        Vector2::new(x / w, y / w)
+        Vector2::new(x / w, WINDOW_H as f32 - y / w)
     }
 
     fn apply_translate(&mut self, translation: Vector3<f32>) {
@@ -72,19 +72,19 @@ impl Camera {
         self.apply_translate(Vector3::new(1., 0., 0.));
     }
     pub fn move_up(&mut self) {
-        self.apply_translate(Vector3::new(0., -1., 0.));
+        self.apply_translate(Vector3::new(0., 1., 0.));
     }
     pub fn move_down(&mut self) {
-        self.apply_translate(Vector3::new(0., 1., 0.));
+        self.apply_translate(Vector3::new(0., -1., 0.));
     }
 
     pub fn look_up(&mut self) {
         self.transform_matrix =
-            rotation_x(-CAM_ROT_SPEED) * self.transform_matrix;
+            rotation_x(CAM_ROT_SPEED) * self.transform_matrix;
     }
     pub fn look_down(&mut self) {
         self.transform_matrix =
-            rotation_x(CAM_ROT_SPEED) * self.transform_matrix;
+            rotation_x(-CAM_ROT_SPEED) * self.transform_matrix;
     }
     pub fn look_left(&mut self) {
         self.transform_matrix =
@@ -96,11 +96,11 @@ impl Camera {
     }
     pub fn lean_left(&mut self) {
         self.transform_matrix =
-            rotation_z(CAM_ROT_SPEED) * self.transform_matrix;
+            rotation_z(-CAM_ROT_SPEED) * self.transform_matrix;
     }
     pub fn lean_right(&mut self) {
         self.transform_matrix =
-            rotation_z(-CAM_ROT_SPEED) * self.transform_matrix;
+            rotation_z(CAM_ROT_SPEED) * self.transform_matrix;
     }
 
     pub fn zoom_in(&mut self) {
